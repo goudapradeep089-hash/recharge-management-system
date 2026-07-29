@@ -1,0 +1,19 @@
+# Recharge Management System
+
+A complete Recharge Management System with **frontend + backend**, including:
+
+- Add, Edit, Delete Customers
+- Dashboard with Total, Active, Inactive, Revenue
+- Revenue Chart by Package
+- Search, Sort, Pagination
+- Export to Excel & PDF
+- Modern SPA with Bootstrap Modals
+- Backend API using Node.js + Express + MongoDB
+
+## Setup Instructions
+
+### Backend
+
+1. Navigate to backend folder:
+```bash
+cd backend

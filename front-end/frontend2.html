@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Recharge Management System</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<style>
+body { padding: 20px; }
+.section { display: none; }
+.active { display: block; }
+.card { text-align: center; }
+nav button { margin-right: 10px; }
+.table-responsive { max-height: 400px; overflow-y: auto; }
+th.sortable { cursor: pointer; }
+.pagination { cursor: pointer; }
+</style>
+</head>
+<body>
+
+<div class="container">
+<h1 class="mb-4">Recharge Management System</h1>
+
+<!-- Navigation -->
+<nav class="mb-4">
+<button class="btn btn-primary" onclick="showSection('dashboard')">Dashboard</button>
+<button class="btn btn-success" onclick="showSection('addCustomer')">Add Customer</button>
+<button class="btn btn-info text-white" onclick="showSection('viewCustomers')">View Customers</button>
+</nav>
+
+<!-- Dashboard Section -->
+<div id="dashboard" class="section active">
+    <div class="row mb-4">
+        <div class="col-md-3">
+            <div class="card p-3 border-primary">
+                <h5>Total Customers</h5>
+                <h2 id="total-customers">0</h2>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card p-3 border-success">
+                <h5>Active Customers</h5>
+                <h2 id="active-customers">0</h2>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card p-3 border-danger">
+                <h5>Inactive Customers</h5>
+                <h2 id="inactive-customers">0</h2>
+            </div>
+        </div>
+        <div class="col-md-3">
+            <div class="card p-3 border-info">
+                <h5>Total Revenue</h5>
+                <h2 id="total-revenue">0</h2>
+            </div>
+        </div>
+        <div class="col-md-6 mt-4">
+            <div class="card p-3 border-info">
+                <h5>Revenue by Package</h5>
+                <canvas id="revenueChart" height="150"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Customer Section -->
+<div id="addCustomer" class="section">
+<div class="card p-4">
+<h4 class="mb-3">Add / Edit Customer</h4>
+<form id="addCustomerForm">
+    <div class="mb-3"><label class="form-label">Full Name:</label><input type="text" id="name" class="form-control" required></div>
+    <div class="mb-3"><label class="form-label">Phone Number:</label><input type="text" id="phone" class="form-control" required></div>
+    <div class="mb-3"><label class="form-label">VC Number:</label><input type="text" id="vcNumber" class="form-control" required></div>
+    <div class="mb-3"><label class="form-label">Package Type:</label><input type="text" id="packageType" class="form-control" required></div>
+    <div class="mb-3"><label class="form-label">Package Price:</label><input type="number" id="packagePrice" class="form-control" required></div>
+    <div class="mb-3"><label class="form-label">Payment Method:</label>
+        <select id="paymentMethod" class="form-select" required>
+            <option value="UPI">UPI</option>
+            <option value="Card">Card</option>
+            <option value="Cash">Cash</option>
+            <option value="Wallet">Wallet</option>
+        </select>
+    </div>
+    <div class="mb-3"><label class="form-label">Payment Status:</label>
+        <select id="paymentStatus" class="form-select" required>
+            <option value="Paid">Paid</option>
+            <option value="Unpaid">Unpaid</option>
+        </select>
+    </div>
+    <div class="mb-3"><label class="form-label">Payment Date:</label><input type="date" id="paymentDate" class="form-control" required></div>
+    <button type="submit" class="btn btn-success">Save Customer</button>
+</form>
+</div>
+</div>
+
+<!-- View Customers Section -->
+<div id="viewCustomers" class="section">
+<div class="card p-4">
+<h4 class="mb-3">Customer List</h4>
+<div class="mb-3 row g-2">
+    <div class="col-md-8"><input type="text" id="searchInput" class="form-control" placeholder="Search Name, Package, Status"></div>
+    <div class="col-md-4 text-end">
+        <button class="btn btn-success me-2" onclick="exportToExcel()">Export Excel</button>
+        <button class="btn btn-danger" onclick="exportToPDF()">Export PDF</button>
+    </div>
+</div>
+<div class="table-responsive">
+    <table class="table table-bordered table-hover" id="customerTable">
+        <thead class="table-light">
+            <tr>
+                <th class="sortable" onclick="sortTable('name')">Name</th>
+                <th>Phone</th>
+                <th>VC Number</th>
+                <th class="sortable" onclick="sortTable('packageType')">Package Type</th>
+                <th class="sortable" onclick="sortTable('packagePrice')">Price</th>
+                <th>Payment Method</th>
+                <th class="sortable" onclick="sortTable('paymentStatus')">Status</th>
+                <th>Payment Date</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody id="customerTableBody"></tbody>
+    </table>
+</div>
+<nav><ul class="pagination justify-content-center" id="pagination"></ul></nav>
+</div>
+</div>
+
+<!-- Scripts -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+let customers = [], editIndex = null, sortDirection = {name:1, packageType:1, packagePrice:1, paymentStatus:1}, currentPage=1, rowsPerPage=5;
+let revenueChart;
+
+function showSection(id){document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));document.getElementById(id).classList.add('active');}
+function updateDashboard(){
+    const total=customers.length, active=customers.filter(c=>c.paymentStatus==='Paid').length, inactive=total-active;
+    const revenue=customers.filter(c=>c.paymentStatus==='Paid').reduce((sum,c)=>sum+Number(c.packagePrice),0);
+    document.getElementById('total-customers').textContent=total;
+    document.getElementById('active-customers').textContent=active;
+    document.getElementById('inactive-customers').textContent=inactive;
+    document.getElementById('total-revenue').textContent=revenue;
+    updateRevenueChart();
+}
+function updateRevenueChart(){
+    const revenueByPackage={};
+    customers.forEach(c=>{if(c.paymentStatus==='Paid'){revenueByPackage[c.packageType]=(revenueByPackage[c.packageType]||0)+Number(c.packagePrice);}});
+    const labels=Object.keys(revenueByPackage), data=Object.values(revenueByPackage);
+    if(revenueChart) revenueChart.destroy();
+    const ctx=document.getElementById('revenueChart').getContext('2d');
+    revenueChart=new Chart(ctx,{type:'bar',data:{labels, datasets:[{label:'Revenue', data, backgroundColor:'rgba(54, 162, 235, 0.7)',borderColor:'rgba(54, 162, 235, 1)',borderWidth:1}]}, options:{responsive:true,plugins:{legend:{display:false}}, scales:{y:{beginAtZero:true}}}});
+}
+
+function paginate(array, page=1, rows=5){const start=(page-1)*rows,end=start+rows;return array.slice(start,end);}
+function renderPagination(filtered){const pageCount=Math.ceil(filtered.length/rowsPerPage);const pagination=document.getElementById('pagination');pagination.innerHTML='';for(let i=1;i<=pageCount;i++){pagination.innerHTML+=`<li class="page-item ${i===currentPage?'active':''}"><a class="page-link" onclick="goToPage(${i})">${i}</a></li>`;}}
+function goToPage(page){currentPage=page;updateCustomerTable(document.getElementById('searchInput').value.toLowerCase());}
+
+function updateCustomerTable(filter=''){
+    let filtered=customers.filter(c=>c.name.toLowerCase().includes(filter)||c.packageType.toLowerCase().includes(filter)||c.paymentStatus.toLowerCase().includes(filter));
+    const tbody=document.getElementById('customerTableBody');tbody.innerHTML='';
+    const paginated=paginate(filtered,currentPage,rowsPerPage);
+    paginated.forEach((c,index)=>{
+        const statusBadge=c.paymentStatus==='Paid'?'<span class="badge bg-success">Paid</span>':'<span class="badge bg-danger">Unpaid</span>';
+        tbody.innerHTML+=`<tr>
+        <td>${c.name}</td><td>${c.phone}</td><td>${c.vcNumber}</td><td>${c.packageType}</td><td>${c.packagePrice}</td><td>${c.paymentMethod}</td><td>${statusBadge}</td><td>${c.paymentDate}</td>
+        <td><button class="btn btn-sm btn-primary me-1" onclick="editCustomer(${customers.indexOf(c)})">Edit</button>
+        <button class="btn btn-sm btn-danger" onclick="deleteCustomer(${customers.indexOf(c)})">Delete</button></td></tr>`;
+    });
+    renderPagination(filtered);
+}
+
+function sortTable(field){customers.sort((a,b)=>{let valA=a[field],valB=b[field];if(field==='packagePrice'){valA=Number(valA);valB=Number(valB);}if(valA<valB)return-1*sortDirection[field];if(valA>valB)return 1*sortDirection[field];return 0;});sortDirection[field]*=-1;updateCustomerTable(document.getElementById('searchInput').value.toLowerCase());}
+
+function editCustomer(index){
+    editIndex=index;const c=customers[index];
+    document.getElementById('name').value=c.name;
+    document.getElementById('phone').value=c.phone;
+    document.getElementById('vcNumber').value=c.vcNumber;
+    document.getElementById('packageType').value=c.packageType;
+    document.getElementById('packagePrice').value=c.packagePrice;
+    document.getElementById('paymentMethod').value=c.paymentMethod;
+    document.getElementById('paymentStatus').value=c.paymentStatus;
+    document.getElementById('paymentDate').value=c.paymentDate;
+    showSection('addCustomer');
+}
+
+function deleteCustomer(index){if(confirm(`Delete ${customers[index].name}?`)){customers.splice(index,1);updateDashboard();updateCustomerTable(document.getElementById('searchInput').value.toLowerCase());}}
+
+document.getElementById('addCustomerForm').addEventListener('submit',function(e){
+    e.preventDefault();
+    const customer={name:document.getElementById('name').value,phone:document.getElementById('phone').value,vcNumber:document.getElementById('vcNumber').value,packageType:document.getElementById('packageType').value,packagePrice:document.getElementById('packagePrice').value,paymentMethod:document.getElementById('paymentMethod').value,paymentStatus:document.getElementById('paymentStatus').value,paymentDate:document.getElementById('paymentDate').value};
+    if(editIndex!==null){customers[editIndex]=customer;editIndex=null;alert('Customer updated successfully!');}else{customers.push(customer);alert('Customer added successfully!');}
+    this.reset();updateDashboard();updateCustomerTable();
+});
+
+document.getElementById('searchInput').addEventListener('input',function(){currentPage=1;updateCustomerTable(this.value.toLowerCase());});
+
+function exportToExcel(){
+    const ws_data=[['Name','Phone','VC Number','Package Type','Price','Payment Method','Status','Payment Date']];
+    customers.forEach(c=>ws_data.push([c.name,c.phone,c.vcNumber,c.packageType,c.packagePrice,c.paymentMethod,c.paymentStatus,c.paymentDate]));
+    const wb=XLSX.utils.book_new();const ws=XLSX.utils.aoa_to_sheet(ws_data);XLSX.utils.book_append_sheet(wb,ws,'Customers');XLSX.writeFile(wb,'Recharge_Customers.xlsx');
+}
+
+function exportToPDF(){
+    const { jsPDF } = window.jspdf;const doc=new jsPDF();let y=10;doc.setFontSize(12);doc.text('Recharge Management Customers',10,y);y+=10;customers.forEach(c=>{doc.text(`${c.name}, ${c.phone}, ${c.vcNumber}, ${c.packageType}, ${c.packagePrice}, ${c.paymentMethod}, ${c.paymentStatus}, ${c.paymentDate}`,10,y);y+=8;if(y>280){doc.addPage();y=10;}});doc.save('Recharge_Customers.pdf');
+}
+</script>
+
+</body>
+</html>

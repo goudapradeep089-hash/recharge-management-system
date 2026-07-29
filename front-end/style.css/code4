@@ -1,0 +1,8 @@
+body { padding: 20px; }
+.section { display: none; }
+.active { display: block; }
+.card { text-align: center; }
+nav button { margin-right: 10px; }
+.table-responsive { max-height: 400px; overflow-y: auto; }
+th.sortable { cursor: pointer; }
+.pagination { cursor: pointer; }
